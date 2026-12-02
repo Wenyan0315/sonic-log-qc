@@ -1,0 +1,7 @@
+# 训练与推理依赖
+# 实测环境：Python 3.14 / torch 2.15 / transformers 5.22 / peft 0.21
+# 更早版本只要支持 logits_to_keep 与 LoRA 合并即可
+torch>=2.4
+transformers>=4.44
+peft>=0.12
+huggingface_hub>=0.24
