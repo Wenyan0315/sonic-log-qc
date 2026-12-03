@@ -49,33 +49,57 @@ python -m venv .venv
 
 ## 快速开始
 
-从仓库 Release 取两个附件并解压到对应位置：
+从仓库 Release 取附件并解压到对应位置。**v0.2.0 起发布的是当前口径（mixed 切分 + 降方差配方）**；
+旧 `v0.1.0`（`sonic-qc-v2b`，family 切分旧配方）保留，但数字不能再当现口径引用。
 
 ```bash
-# 发布的本场景 LoRA 权重
-tar -xzf adapter-sonic-qc-v2b.tar.gz      # -> checkpoints/sonic-qc-v2b/
-# v2 合成数据集
-tar -xzf data-ai4science-v2.tar.gz        # -> data/ai4science_v2/
+# 当前口径：mixed 切分合成数据（train/val/test/test_hard/test_ood）
+tar -xzf data-ai4science-v2-mixed.tar.gz   # -> data/ai4science_v2_mixed/
+# 当前口径：三 seed 的 lr1e-4 adapter（seed 42 / 123 / 2026）
+tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz  # -> checkpoints/sonic-qc-mixed-lr1e4-s{42,123,2026}/
+
+# 旧口径（保留，仅作对照；结果见下方「旧配方」）
+# tar -xzf adapter-sonic-qc-v2b.tar.gz
+# tar -xzf data-ai4science-v2.tar.gz
 ```
 
 ```bash
 # 1) 重新生成数据（可选，用于核对生成器与规则树，不需要 Release 数据集）
-python ai4science/make_data.py --out-dir data/ai4science_v2 --hard-test
+python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
+  --split-mode mixed --hard-test --ood-test
 
-# 2) 评估已发布 adapter：clean test
+# 2) 评估当前口径 adapter：clean test
 HF_HUB_OFFLINE=1 python eval.py \
-  --adapter checkpoints/sonic-qc-v2b \
-  --val data/ai4science_v2/sonic_qc_val.jsonl \
-  --data data/ai4science_v2/sonic_qc_test.jsonl \
-  --output checkpoints/sonic-qc-v2b/domain_eval.json
+  --adapter checkpoints/sonic-qc-mixed-lr1e4-s42 \
+  --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
+  --data data/ai4science_v2_mixed/sonic_qc_test.jsonl \
+  --output checkpoints/sonic-qc-mixed-lr1e4-s42/domain_eval.json \
+  --temperature-output checkpoints/sonic-qc-mixed-lr1e4-s42/temperature.json
 
 # 3) 单条观测卡演示
-HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
+HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
 ```
 
-从头训练、hard test 评估等完整命令见 `ai4science/README.md` 第 6 节。
+`--temperature-output` 必须显式传，否则会覆盖 adapter 目录里已发布的 `temperature.json`。
+从头训练、hard/OOD 评估等完整命令见 `ai4science/README.md` 第 6 节。
 
 ## 结果（合成域）
+
+**当前口径（v0.2.0 起）**：mixed 切分、0.5B、lr 1e-4 + warmup 10% + 固定 10 轮，三 seed：
+
+| 口径 | clean | hard | OOD |
+|---|---:|---:|---:|
+| seed 42 | 1.0000 | 0.9603 | 1.0000 |
+| seed 123 | 0.9484 | 0.8929 | 0.9484 |
+| seed 2026 | 1.0000 | 0.8730 | 0.9722 |
+| **均值 ± 标准差** | **0.9828 ± 0.0298** | **0.9087 ± 0.0458** | **0.9735 ± 0.0258** |
+| 规则树（数值基线，mixed） | 0.9841 | 0.8651 | 0.9365 |
+
+hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的配对点估计，最差 seed 只高约 2 条样本；
+标准差降幅按指标为 clean 4.8×、hard 2.2×、OOD 5.3×；新配方抬高的是下限——旧配方最好的 s2026 hard
+反而从 0.9405 降到 0.8730。逐 seed 配对、逐类召回、消融与失败分析见 `ai4science/PROGRESS.md`。
+
+**旧配方（v0.1.0，family 切分，单 seed `sonic-qc-v2b`，仅作对照）**：
 
 | 口径 | 规则树（数值基线） | LoRA 0.5B（family 切分，单 seed） |
 |---|---:|---:|
@@ -84,9 +108,8 @@ HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
 | hard accuracy | 0.8964 | 0.7000 |
 | hard macro-F1 | 0.9028 | 0.6704 |
 
-mixed 切分下 0.5B 三个 seed 为 clean **0.9074 ± 0.1432**、hard **0.8426 ± 0.0992**；
+mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、hard 0.8426 ± 0.0992；
 仅换 seed 就能让 clean 在 0.74–0.99 之间摆动，所以单 seed 对比不构成结论。
-逐类召回、混淆方向、消融与失败分析见 `ai4science/README.md` 与 `ai4science/PROGRESS.md`。
 
 ## 边界
 
