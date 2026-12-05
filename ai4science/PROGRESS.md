@@ -407,7 +407,8 @@ HF_HUB_OFFLINE=1 python ai4science/light_eval.py \
 
 ## 不要做
 
-- 不要跨场景复用 `temperature.json`：温度必须在本场景 val 上重新拟合，始终显式传 `--temperature-output`。
+- 不要跨场景复用 `temperature.json`：温度必须在本场景 val 上重新拟合；评估输出统一落到 `runs/`，
+  不要写进 adapter 目录（`eval.py` 会拒绝覆盖已存在的报告/温度文件）。
 - 不要用默认 `--max-len 512`：本场景 prompt 实测 488–545 token，会截断候选列表和 `Label:`。
 - 不要把合成域指标写成现场/生产指标。
 

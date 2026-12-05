@@ -51,21 +51,41 @@ python -m venv .venv
 
 ## 快速开始
 
-从仓库 Release 取附件并解压到对应位置。**v0.3.0 沿用 v0.2.0 的当前口径（mixed 切分 + 降方差配方）**，
-新增 hard_v2 测试侧配对、1.5B 定向 adapter 与 CASE_STUDY；clean/hard/OOD 头条数字未变。
-旧 `v0.1.0`（`sonic-qc-v2b`，family 切分旧配方）保留，但数字不能再当现口径引用。
+从仓库 Release 取附件并解压到对应位置。**v0.3.1 是文档与可复现性补丁**：
+修正解压路径与 adapter 缺失时的报错行为，评估输出不再覆盖已发布文件；模型、数据与指标均与 v0.3.0 相同。
+
+| 附件 | 解压后 |
+|---|---|
+| `data-ai4science-v2-mixed.tar.gz` | `data/ai4science_v2_mixed/` |
+| `adapter-sonic-qc-mixed-lr1e4.tar.gz` | `checkpoints/sonic-qc-mixed-lr1e4-s{42,123,2026}/` |
+| `adapter-sonic-qc-mixed-lr1e4-1.5b.tar.gz` | `checkpoints/sonic-qc-mixed-lr1e4-1.5b-s42/` |
+
+三个包都带一层顶层目录，必须先建父目录再用 `-C` 解压，否则文件会散落到仓库根目录：
 
 ```bash
+mkdir -p data checkpoints
+
 # 当前口径：mixed 切分合成数据（train/val/test/test_hard/test_ood + hard_v2）
-tar -xzf data-ai4science-v2-mixed.tar.gz   # -> data/ai4science_v2_mixed/
+tar -xzf data-ai4science-v2-mixed.tar.gz -C data
+
 # 当前口径：三 seed 的 lr1e-4 adapter（seed 42 / 123 / 2026，含 hard_v2_light.json）
-tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz  # -> checkpoints/sonic-qc-mixed-lr1e4-s{42,123,2026}/
+tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz -C checkpoints
+
 # 1.5B 单 seed 定向 adapter（C 类容量对照，含 hard_v2_light.json）
-tar -xzf adapter-sonic-qc-mixed-lr1e4-1.5b.tar.gz  # -> checkpoints/sonic-qc-mixed-lr1e4-1.5b-s42/
+tar -xzf adapter-sonic-qc-mixed-lr1e4-1.5b.tar.gz -C checkpoints
 
 # 旧口径（保留，仅作对照；结果见下方「旧配方」）
-# tar -xzf adapter-sonic-qc-v2b.tar.gz
-# tar -xzf data-ai4science-v2.tar.gz
+# mkdir -p data checkpoints
+# tar -xzf adapter-sonic-qc-v2b.tar.gz -C checkpoints
+# tar -xzf data-ai4science-v2.tar.gz -C data
+```
+
+解压后自检：
+
+```bash
+test -f data/ai4science_v2_mixed/sonic_qc_test.jsonl
+test -f checkpoints/sonic-qc-mixed-lr1e4-s42/adapter_config.json
+test -f checkpoints/sonic-qc-mixed-lr1e4-1.5b-s42/adapter_config.json
 ```
 
 ```bash
@@ -77,19 +97,21 @@ python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
 python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
   --split-mode mixed --hard-v2
 
-# 3) 评估当前口径 adapter：clean test
+# 3) 评估当前口径 adapter：clean test（输出到独立 runs/，不写 adapter 目录）
 HF_HUB_OFFLINE=1 python eval.py \
   --adapter checkpoints/sonic-qc-mixed-lr1e4-s42 \
   --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
   --data data/ai4science_v2_mixed/sonic_qc_test.jsonl \
-  --output checkpoints/sonic-qc-mixed-lr1e4-s42/domain_eval.json \
-  --temperature-output checkpoints/sonic-qc-mixed-lr1e4-s42/temperature.json
+  --output runs/sonic-qc-mixed-lr1e4-s42/domain_eval.json \
+  --temperature-output runs/sonic-qc-mixed-lr1e4-s42/temperature.json
 
 # 4) 单条观测卡演示
 HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
 ```
 
-`--temperature-output` 必须显式传，否则会覆盖 adapter 目录里已发布的 `temperature.json`。
+`eval.py` 在 `--adapter` 目录缺失时直接报错并给出解压命令，不会静默退回基座；
+`--output` / `--temperature-output` 拒绝覆盖已存在文件（包括 adapter 目录里已发布的
+`eval.json`、`temperature.json`），重跑时请换一个独立的 `runs/<run-name>/`。
 从头训练、hard/OOD 评估等完整命令见 `ai4science/README.md` 第 6 节。
 
 ## 结果（合成域）
@@ -159,6 +181,10 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 | v0.1.0 | `sonic-qc-v2b` + `data-ai4science-v2` | family 切分、lr 2e-4 / 8 轮、单 seed；仅作 legacy 对照 |
 | v0.2.0 | mixed 数据 + 0.5B lr1e-4 三 seed adapter | mixed 切分；clean 0.9828±0.0298 / hard 0.9087±0.0458 / OOD 0.9735±0.0258 |
 | v0.3.0 | 新增 hard_v2 数据与配对结果、1.5B 定向 adapter、CASE_STUDY | 沿用 v0.2.0 模型与数据；头条 clean/hard/OOD 不变 |
+| v0.3.1 | 文档与可复现性补丁：修正 quickstart 解压路径、adapter 缺失显式报错、评估输出独立化 | 与 v0.3.0 相同；模型/数据/指标未变 |
+
+v0.3.1 不重训、不改数据与 adapter，只改文档、`eval.py` 与 `demo.py` 的输入校验和输出路径；
+v0.3.0 的 hard_v2 读数与三 seed 头条继续有效。
 
 v0.3.0 不重训、不改 v0.2.0 的三个 0.5B adapter；新增的是测试侧 hard_v2、对应结果文件与 1.5B 定向产物。
 hard_v2 只动测试侧，训练侧的缺失分布仍未对齐，因此 0.8915 不是「重训后的新头条」，而是同一批 adapter

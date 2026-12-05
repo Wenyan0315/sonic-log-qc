@@ -226,13 +226,14 @@ python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
 HF_HUB_OFFLINE=1 python eval.py --base-only \
   --val data/ai4science_v2/sonic_qc_val.jsonl \
   --data data/ai4science_v2/sonic_qc_test.jsonl \
-  --output checkpoints/sonic_qc_v2_zero_shot.json \
-  --temperature-output checkpoints/sonic_qc_v2_zero_shot_temperature.json
+  --output runs/zero_shot/sonic_qc_v2_zero_shot.json \
+  --temperature-output runs/zero_shot/sonic_qc_v2_zero_shot_temperature.json
 ```
 
 `eval.py` 会在本场景 val 上重新拟合温度，因此概率口径是对的。第 5 节的零样本读数来自
 一个通用域 adapter（未随仓库发布），公开仓库可用 `--base-only` 复现基座对照。
-`--temperature-output` 必须显式传，避免覆盖 adapter 目录里已有的温度文件。
+输出写到独立的 `runs/` 路径；`eval.py` 拒绝覆盖已存在的报告/温度文件，也不接受缺失的 adapter
+（缺失时直接报错并给出解压命令，不会退回基座）。
 
 ### 6.3 领域适配：LoRA 微调
 
@@ -261,13 +262,15 @@ HF_HUB_OFFLINE=1 python eval.py \
   --adapter checkpoints/sonic-qc-v2b \
   --val data/ai4science_v2/sonic_qc_val.jsonl \
   --data data/ai4science_v2/sonic_qc_test.jsonl \
-  --output checkpoints/sonic-qc-v2b/domain_eval.json
+  --output runs/sonic-qc-v2b/domain_eval.json \
+  --temperature-output runs/sonic-qc-v2b/temperature.json
 
 HF_HUB_OFFLINE=1 python eval.py \
   --adapter checkpoints/sonic-qc-v2b \
   --val data/ai4science_v2/sonic_qc_val.jsonl \
   --data data/ai4science_v2/sonic_qc_test_hard.jsonl \
-  --output checkpoints/sonic-qc-v2b/hard_eval.json
+  --output runs/sonic-qc-v2b/hard_eval.json \
+  --temperature-output runs/sonic-qc-v2b/hard_temperature.json
 ```
 
 > `sonic-qc-v2b` 是跑满 8 epoch 的正式 adapter；它的 clean/hard 指标与逐类召回已写在其目录下。
@@ -290,10 +293,11 @@ A–E 卡片逐字相同，因此 `changed_AE=0`，分数变化只来自 F/G 新
 ### 6.5 单条演示
 
 ```bash
-HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
+HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
 ```
 
-> 8 轮 adapter 在 clean 上 0.9536，单条演示可直接看；hard 上的 B 类会明显漏判。
+> 当前 Release 附带的 adapter 是 mixed 口径；v2b 仅在下载旧版附件时可用。
+> adapter 目录缺失时 `demo.py` 会直接报错，不会静默退回基座。
 
 输出字段与打分层一致：`label`、`decision`、`is_anomaly`、`anomaly_score`、
 `confidence`、`needs_fallback`、`probabilities`。

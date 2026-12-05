@@ -10,9 +10,11 @@
 温度扫描和指标计算都在缓存上做——拟合 T 不重复跑模型前向。
 
 用法:
-    python eval.py                          # 评 checkpoints/best（不存在则自动退化为基座）
-    python eval.py --base-only              # 只评零样本基座（对照组）
-    python eval.py --data data/val.jsonl    # 换评估集
+    python eval.py --adapter checkpoints/<adapter>   # 评指定 adapter；缺失时报错，不退回基座
+    python eval.py --base-only                       # 只评零样本基座（对照组）
+    python eval.py --data data/val.jsonl             # 换评估集
+
+输出默认写到 runs/ 下；已有的报告/温度文件不会被覆盖，重跑请换独立路径。
 """
 
 import argparse
@@ -269,6 +271,39 @@ def load_rows(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+def require_adapter(path: Path) -> Path:
+    """确认 adapter 可用；缺失时显式报错，不静默退回基座。"""
+    if not path.is_dir() or not (path / "adapter_config.json").exists():
+        raise SystemExit(
+            f"[错误] 未找到可用的 LoRA adapter: {path}\n"
+            "  修复：从仓库 Release 下载 adapter 附件并按 README 解压到 checkpoints/，例如：\n"
+            "    mkdir -p checkpoints\n"
+            "    tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz -C checkpoints\n"
+            "  然后 --adapter checkpoints/sonic-qc-mixed-lr1e4-s42。\n"
+            "  仅评估零样本基座时请显式加 --base-only。"
+        )
+    return path
+
+
+def resolve_output_paths(args: argparse.Namespace) -> tuple[Path, Path]:
+    """报告与温度落在独立输出路径；拒绝以写模式覆盖已存在文件。"""
+    output = args.output
+    if args.temperature_output is not None:
+        temperature = args.temperature_output
+    else:
+        temperature = output.with_name(f"{output.stem}_temperature.json")
+    if temperature == output:
+        raise SystemExit("[错误] --output 与 --temperature-output 不能是同一个文件")
+    for kind, path in (("报告", output), ("温度文件", temperature)):
+        if path.exists():
+            raise SystemExit(
+                f"[错误] 拒绝覆盖已存在的{kind}: {path}\n"
+                "  请换用独立输出路径（例如 runs/<run-name>/...）；"
+                "adapter 目录里已发布的结果与温度文件不应被写模式覆盖。"
+            )
+    return output, temperature
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="归因模型评估：质量 + 校准 + 延迟")
     parser.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
@@ -281,11 +316,15 @@ def main() -> None:
                         help="温度拟合集（不参与报告指标）")
     parser.add_argument("--data", type=Path, default=ROOT / "data" / "test.jsonl",
                         help="报告指标所在评估集")
-    parser.add_argument("--output", type=Path, default=ROOT / "checkpoints" / "eval_report.json")
+    parser.add_argument("--output", type=Path, default=ROOT / "runs" / "eval_report.json")
     parser.add_argument("--temperature-output", type=Path, default=None,
-                        help="温度落盘路径；默认随 adapter 保存，基座评估使用报告同名文件")
+                        help="温度落盘路径；默认与 --output 同目录，不写进 adapter 目录")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+
+    # 先校验输入/输出，避免无谓加载权重；adapter 缺失时直接报错而不是退回基座
+    adapter = None if args.base_only else require_adapter(args.adapter)
+    output_path, temperature_path = resolve_output_paths(args)
 
     torch.manual_seed(args.seed)
     device = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -295,15 +334,13 @@ def main() -> None:
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=weight_dtype).to(device)
 
     used_adapter = None
-    if not args.base_only and args.adapter.exists():
+    if adapter is not None:
         from peft import PeftModel
-        model = PeftModel.from_pretrained(model, args.adapter)
+        model = PeftModel.from_pretrained(model, adapter)
         # 融合 LoRA 进基座权重：推理数学等价（fp32 下精确），但免去 PEFT 包装层
         # 的逐调用开销——延迟数字才是生产路径的真实值
         model = model.merge_and_unload()
-        used_adapter = str(args.adapter)
-    elif not args.base_only:
-        print(f"[提示] {args.adapter} 不存在，退化为零样本基座评估")
+        used_adapter = str(adapter)
     model.eval()
     # 与 engine 生产路径一致：算子融合后的延迟数字才代表线上
     model = torch.compile(model, dynamic=True)
@@ -386,24 +423,17 @@ def main() -> None:
         "latency": latency,
     }
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with open(args.output, "w", encoding="utf-8") as f:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
-    # 温度与 adapter 同目录版本化；基座评估不得覆盖任何生产 adapter 的温度。
-    if args.temperature_output is not None:
-        temp_path = args.temperature_output
-    elif used_adapter:
-        temp_path = Path(used_adapter) / "temperature.json"
-    else:
-        temp_path = args.output.with_name(f"{args.output.stem}_temperature.json")
-    temp_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(temp_path, "w", encoding="utf-8") as f:
+    temperature_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(temperature_path, "w", encoding="utf-8") as f:
         json.dump({"temperature": best_t, "fitted_on": str(args.val),
                    "adapter": used_adapter or "(base)", "model": args.model},
                   f, ensure_ascii=False, indent=2)
 
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    print(f"\n报告: {args.output}\n温度参数: {temp_path}")
+    print(f"\n报告: {output_path}\n温度参数: {temperature_path}")
 
 
 if __name__ == "__main__":

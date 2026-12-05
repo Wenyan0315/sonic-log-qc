@@ -3,10 +3,10 @@
 用法:
     python ai4science/demo.py                       # 用测试集第一条做示例
     python ai4science/demo.py --text "井段 ..."      # 用自己的观测卡
-    python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
+    python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
 
-注意：默认 adapter 是仓库发布的本场景 LoRA 权重（解压到 checkpoints/sonic-qc-v2b）；
-温度必须来自本场景 val 上的拟合结果，不能跨场景复用。
+注意：默认 adapter 是仓库发布的当前口径 LoRA 权重（解压到 checkpoints/）；
+缺失时直接报错，不会静默退回基座。温度必须来自本场景 val 上的拟合结果，不能跨场景复用。
 """
 
 from __future__ import annotations
@@ -42,22 +42,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="声波测井衰减剖面可信度归因（单条演示）")
     parser.add_argument("--text", default=None, help="观测卡文本；缺省用测试集第一条")
     parser.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
-    parser.add_argument("--adapter", type=Path, default=ROOT / "checkpoints" / "sonic-qc-v2b")
+    parser.add_argument("--adapter", type=Path,
+                        default=ROOT / "checkpoints" / "sonic-qc-mixed-lr1e4-s42")
     parser.add_argument("--temperature", type=float, default=None)
     args = parser.parse_args()
 
     text = args.text
     if text is None:
-        sample = ROOT / "data" / "ai4science_v2" / "sonic_qc_test.jsonl"
+        sample = ROOT / "data" / "ai4science_v2_mixed" / "sonic_qc_test.jsonl"
         if sample.exists():
             row = json.loads(sample.read_text(encoding="utf-8").splitlines()[0])
             text = row["case_text"]
             print(f"[示例样本] {row['id']}，生成机制参考标签 {row['label']}")
         else:
             text = FALLBACK_TEXT
-            print("[示例样本] 内置卡片（未找到 data/ai4science_v2/sonic_qc_test.jsonl）")
+            print("[示例样本] 内置卡片（未找到 data/ai4science_v2_mixed/sonic_qc_test.jsonl）")
 
-    adapter = str(args.adapter) if args.adapter.exists() else None
+    if not args.adapter.is_dir() or not (args.adapter / "adapter_config.json").exists():
+        raise SystemExit(
+            f"[错误] 未找到可用的 LoRA adapter: {args.adapter}\n"
+            "  修复：从仓库 Release 下载 adapter 附件并按 README 解压到 checkpoints/，例如：\n"
+            "    mkdir -p checkpoints\n"
+            "    tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz -C checkpoints\n"
+            "  然后 --adapter checkpoints/sonic-qc-mixed-lr1e4-s42。"
+        )
+    adapter = str(args.adapter)
     temperature = args.temperature
     if temperature is None and adapter is not None:
         temp_file = args.adapter / "temperature.json"
