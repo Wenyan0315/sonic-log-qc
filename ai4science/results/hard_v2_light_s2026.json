@@ -1,0 +1,164 @@
+{
+  "tag": "05b-s2026",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "adapter": "checkpoints/sonic-qc-mixed-lr1e4-s2026",
+  "dtype": "fp32",
+  "hard": {
+    "accuracy": 0.873,
+    "macro_f1": 0.8737,
+    "per_label": {
+      "A": {
+        "precision": 1.0,
+        "recall": 0.8889,
+        "f1": 0.9412
+      },
+      "B": {
+        "precision": 0.6829,
+        "recall": 0.7778,
+        "f1": 0.7273
+      },
+      "C": {
+        "precision": 0.9615,
+        "recall": 0.6944,
+        "f1": 0.8065
+      },
+      "D": {
+        "precision": 0.8485,
+        "recall": 0.7778,
+        "f1": 0.8116
+      },
+      "E": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "F": {
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "G": {
+        "precision": 0.9722,
+        "recall": 0.9722,
+        "f1": 0.9722
+      }
+    },
+    "layers": {
+      "missing": {
+        "n": 56,
+        "acc": 0.6964,
+        "recall_F": "-",
+        "recall_G": "5/5"
+      },
+      "full": {
+        "n": 196,
+        "acc": 0.9235,
+        "recall_F": "36/36",
+        "recall_G": "30/31"
+      }
+    }
+  },
+  "v2": {
+    "accuracy": 0.8532,
+    "macro_f1": 0.8541,
+    "per_label": {
+      "A": {
+        "precision": 1.0,
+        "recall": 0.8889,
+        "f1": 0.9412
+      },
+      "B": {
+        "precision": 0.6829,
+        "recall": 0.7778,
+        "f1": 0.7273
+      },
+      "C": {
+        "precision": 0.8929,
+        "recall": 0.6944,
+        "f1": 0.7812
+      },
+      "D": {
+        "precision": 0.8485,
+        "recall": 0.7778,
+        "f1": 0.8116
+      },
+      "E": {
+        "precision": 0.9231,
+        "recall": 1.0,
+        "f1": 0.96
+      },
+      "F": {
+        "precision": 0.7333,
+        "recall": 0.9167,
+        "f1": 0.8148
+      },
+      "G": {
+        "precision": 0.9706,
+        "recall": 0.9167,
+        "f1": 0.9429
+      }
+    },
+    "layers": {
+      "missing": {
+        "n": 78,
+        "acc": 0.7179,
+        "recall_F": "9/12",
+        "recall_G": "13/15"
+      },
+      "full": {
+        "n": 174,
+        "acc": 0.9138,
+        "recall_F": "24/24",
+        "recall_G": "20/21"
+      }
+    }
+  },
+  "paired": {
+    "changed_AE": 0,
+    "changed_F": 3,
+    "changed_G": 2,
+    "F_lost": 3,
+    "G_lost": 2,
+    "F_gained": 0,
+    "G_gained": 0,
+    "delta_acc": -0.0198,
+    "delta_acc_pp": -1.98,
+    "flips": [
+      {
+        "id": "sunsonic-v2-h-01275",
+        "label": "F",
+        "hard": "F",
+        "v2": "E",
+        "missing": null
+      },
+      {
+        "id": "sunsonic-v2-h-01355",
+        "label": "F",
+        "hard": "F",
+        "v2": "E",
+        "missing": null
+      },
+      {
+        "id": "sunsonic-v2-h-01395",
+        "label": "F",
+        "hard": "F",
+        "v2": "E",
+        "missing": null
+      },
+      {
+        "id": "sunsonic-v2-h-01475",
+        "label": "G",
+        "hard": "G",
+        "v2": "C",
+        "missing": null
+      },
+      {
+        "id": "sunsonic-v2-h-01515",
+        "label": "G",
+        "hard": "G",
+        "v2": "C",
+        "missing": null
+      }
+    ]
+  }
+}

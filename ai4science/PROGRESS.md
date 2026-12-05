@@ -1,10 +1,11 @@
 # 当前进度（可续跑）
 
-- 更新时间：2026-12-03 21:45（Asia/Shanghai）
+- 更新时间：2026-12-05（Asia/Shanghai）
 - 状态：**v2 基准有效；family 切分低分主要来自跨渲染协议。mixed 切分降方差配方（lr 1e-4 + warmup 10% + 10 轮）
-  三 seed 为 clean 0.9828±0.0298、hard 0.9087±0.0458、OOD 0.9735±0.0258；hard 均值首次超过规则树 0.8651，
-  但标准差降幅按指标分别为 clean 4.8×、hard 2.2×、OOD 5.3×，且旧配方最好的 seed 反而回退。
-  1.5B 单 seed 定向验证（看 hard C 类）进行中，尚无 hard 产物。**
+  三 seed 为 clean 0.9828±0.0298、hard 0.9087±0.0458、OOD 0.9735±0.0258。
+  但在 hard_v2（F 也按 33% 缺字段）的测试侧配对下，均值 0.8915（+2.64pp）仍高于规则树、最差 seed 0.8532（−1.19pp）已低于规则树，
+  所以「hard 首次超过规则树」只在均值口径成立；差值来自测试侧配对，A–E 未变。
+  1.5B 单 seed 定向验证已完成：hard C 召回 0.7222，与 0.5B seed42 完全相同，判为「特征表达问题」而非容量问题。**
 - 场景基础：1997–2000 年声波衰减/波形反演论文。
 
 ## 已完成
@@ -314,59 +315,100 @@ HF_HUB_OFFLINE=1 .venv/bin/python train.py \
 
 - 训练集里「未记录」**只出现在 G**，hard 里 A–E 各约 1/4–1/3 有缺失、**F 仍为 0**，
   所以「有未记录 ⇒ 不是 F」在 hard 上是有效捷径，可能抬高 hard 分数，也会让 C 类归因失真。
-- 下一版 hard 会让 F/G 也按同比例缺字段（缺失与标签独立），在此之前 hard 只能写成
-  「含缺失-标签相关的合成压力集」。
+- **hard_v2（2026-12-05）**：保留原 hard 不动，新建 `data/ai4science_v2_mixed/sonic_qc_test_hard_v2.jsonl`
+  （252 条，与原 hard 的 id/顺序一一对应）。A–E 逐条一致；F/G 各 36 条中固定 12 条（33%）缺字段，
+  字段从 `{cal,ecc,jump,notch}` 均匀抽取（这四个字段在所有模板族里都会渲染成「未记录」）。
+  生成命令：`python ai4science/make_data.py --out-dir data/ai4science_v2_mixed --split-mode mixed --hard-v2`；
+  配比与规则树基线写在同目录 `hard_v2_stats.json`。
+- hard_v2 的缺失分布为 A 11 / B 11 / C 13 / D 10 / E 8 / F **12** / G **12**（meta 计数）；
+  **F 不再永不缺失**，规则树在 hard_v2 上 accuracy 0.8651、C 召回 0.6111（与原 hard 相同，说明 A–E 未被改动）。
+- 局限：训练集仍然只在 G 出现缺失，hard_v2 只堵掉测试侧的 F 捷径；「训练时未见过缺失的 A–E/F」这一分布差仍在。
 
-## 1.5B 定向验证（单 seed 42，进行中）
+## 1.5B 定向验证（单 seed 42，已完成）
 
-- 目的：只回答「hard 的 C 类召回能否从 0.5B 三 seed 均值的 0.704 提上来」，不跑 3 seed、不下规模结论。
-- 配置与 0.5B 不同：bf16、`bs2×accum8`、`max_len 560`（0.5B 为 fp32 / bs8×accum2 / 640），
+- 目的：只回答「hard 的 C 类召回能否从 0.5B 的 0.7222（同为 seed 42）提上来」，不跑 3 seed、不下规模结论。
+- 配置与 0.5B 不同：bf16、`bs2×accum8`（有效 batch 16）、`max_len 560`（0.5B 为 fp32 / bs8×accum2 / 640），
   因此即使 C 有变化也不能归因于参数量。
-- 该 run 的 epoch 3 记录 72,437.6 秒，是墙钟而非计算耗时：01:03 + 72,437.6s ≈ 21:10，正好接上 epoch 4；
-  真实每轮约 850–870 秒，中途约 20 小时系统休眠把墙钟拉长。后续无人值守训练应加 `caffeinate -dimsu`。
-- best checkpoint 按 clean val macro-F1 保存，与「看 hard C」目标错位；必须补跑 hard 的 `light_eval`
-  才能谈 C 类。在拿到 hard 逐类召回前，任何「C 已改善」都只是待验证假设。
+- 结果：hard 0.8730 / macro-F1 0.8739；hard_v2 0.8690 / macro-F1 0.8700（Δ −0.40pp）。
+- hard C 召回 0.7222（26/36），与 0.5B seed42 完全相同，只改变错分去向：
+  0.5B 是 C→D 8、C→F 2，1.5B 是 C→A 3、C→B 7。
+- 缺失层 acc 0.571（56 条） vs 完整层 0.959；0.5B 为 0.911 / 0.974。1.5B 对主证据缺失更脆，
+  但完整字段层仍有 0.959，说明不是数值拟合更差。
+- 结论：C 类短板更像特征表达/可辨识性问题，不是容量问题；单 seed + 配置差异只能作定向观察，
+  不能写成「1.5B 不如 0.5B」的规模结论。
 
-## 复现命令（v2）
+## hard_v2 评测：捷径占多少（2026-12-05）
 
-前提：先解压仓库 Release 里的 `data-ai4science-v2.tar.gz` 到 `data/ai4science_v2/`，
-并把 `adapter-sonic-qc-v2b.tar.gz` 解压到 `checkpoints/sonic-qc-v2b/`。
+4 个 adapter 在同一份 hard_v2 上评测，并与原 hard **逐条配对**。A–E 的卡片文本逐字相同
+（实测 `changed_AE = 0`），所以任何预测变化都只能来自 F/G 新增的「未记录」。
+
+| adapter | hard | hard_v2 | Δ(pp) | F 召回 | G 召回 | 新增缺失 F 中丢失 F | 缺失层 acc | 完整层 acc |
+|---|---:|---:|---:|---|---|---:|---|---|
+| 0.5B s42 | 0.9603 | 0.9444 | −1.59 | 1.000→0.917 | 1.000→0.972 | 3/12 | 0.911→0.885 | 0.975→0.971 |
+| 0.5B s123 | 0.8929 | 0.8770 | −1.59 | 1.000→0.889 | 0.833→0.833 | 4/12 | 0.768→0.756 | 0.929→0.931 |
+| 0.5B s2026 | 0.8730 | 0.8532 | −1.98 | 1.000→0.917 | 0.972→0.917 | 3/12 | 0.696→0.718 | 0.924→0.914 |
+| **0.5B 均值** | **0.9087** | **0.8915** | **−1.72** | **1.000→0.907** | **0.935→0.907** | **3.33/12** | 0.792→0.786 | 0.942→0.939 |
+| 1.5B s42 | 0.8730 | 0.8690 | −0.40 | 1.000→1.000 | 0.972→0.944 | **0/12** | 0.571→0.680 | 0.959→0.954 |
+
+### 与规则树的对比
+
+hard_v2 上规则树仍是 0.8651（A–E 未变）。0.5B 三 seed 均值 0.8915 高于规则树 **2.64pp**，
+但最差 seed 0.8532 已**低于规则树 1.19pp**：所以「hard 首次超过规则树」只在均值口径成立，
+最差 seed 口径不成立。差值来自测试侧配对（F/G 新增缺失），训练侧未动。
+
+### 捷径占多少
+
+- **0.5B：确实在用「有未记录 ⇒ 不是 F」这条捷径，但量级不大。** 12 条新缺失的 F 中，三个 seed 分别丢 3/4/3 条
+  （平均 3.33 条），F 召回从 1.000 掉到 0.907。折算成总分：F 侧直接损失 1.19/1.59/1.19pp。
+  旧 hard 的 0.9087 里，约 **1.2–1.6pp（≈3–4 条）是靠「F 永不缺失」保护出来的**；
+  若把 F 的缺失率对齐到 33%，同一口径会从 **0.9087 降到 0.8915**。
+- **1.5B：没有用这条捷径。** 12 条新缺失 F 中 0 条丢失（F 召回仍 1.000），Δ−0.40pp 全部来自 1 条 G。
+  这与前面的发现一致：1.5B 反而在 A 的 `grad` 缺失时误判 F。
+- 完整层 acc 基本不动（0.942→0.939），说明分数变化只来自缺失层，配对设计成立。
+
+### 局限
+
+- 训练侧缺失分布未改（仍只有 G 缺失），hard_v2 只改了测试侧；模型在训练中从未见过「A–E/F 缺字段」。
+- hard 与 hard_v2 的缺失层样本量不同（56 vs 78），层 acc 不能直接跨集比较；结论以配对 Δ 与 F_lost 为准。
+- 只对 F/G 做了「缺失与标签独立」；A–E 仍保留「缺失字段与标签相关」（A 必缺 `grad`、D 必缺 `jump` 等）。
+
+## 复现命令（当前口径，v0.3.0）
+
+前提：解压 Release 附件 `data-ai4science-v2-mixed.tar.gz` 到 `data/ai4science_v2_mixed/`，
+`adapter-sonic-qc-mixed-lr1e4.tar.gz` 与 `adapter-sonic-qc-mixed-lr1e4-1.5b.tar.gz` 到 `checkpoints/`。
 
 ```bash
-# 1) 重新生成数据（可选，验证生成器与规则树）
-python ai4science/make_data.py --out-dir data/ai4science_v2 --hard-test
+# 1) 重新生成 mixed 数据（可选，验证生成器与规则树）
+python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
+  --split-mode mixed --hard-test --ood-test
 
-# 2) 评估已发布的 adapter：clean test
-HF_HUB_OFFLINE=1 python eval.py \
-  --adapter checkpoints/sonic-qc-v2b \
-  --val data/ai4science_v2/sonic_qc_val.jsonl \
-  --data data/ai4science_v2/sonic_qc_test.jsonl \
-  --output checkpoints/sonic-qc-v2b/domain_eval.json
+# 2) 只生成 hard_v2（确定性；A–E 与原 hard 逐条一致，F/G 各 12/36 缺字段）
+python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
+  --split-mode mixed --hard-v2
 
-# 3) 评估已发布的 adapter：hard test
-HF_HUB_OFFLINE=1 python eval.py \
-  --adapter checkpoints/sonic-qc-v2b \
-  --val data/ai4science_v2/sonic_qc_val.jsonl \
-  --data data/ai4science_v2/sonic_qc_test_hard.jsonl \
-  --output checkpoints/sonic-qc-v2b/hard_eval.json
+# 3) 复算 hard_v2（0.5B seed42；输出到新文件，不覆盖已发布的配对结果）
+HF_HUB_OFFLINE=1 python ai4science/light_eval.py \
+  --model Qwen/Qwen2.5-0.5B-Instruct --dtype fp32 \
+  --adapter checkpoints/sonic-qc-mixed-lr1e4-s42 \
+  --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
+  --data data/ai4science_v2_mixed/sonic_qc_test_hard_v2.jsonl \
+  --output checkpoints/sonic-qc-mixed-lr1e4-s42/hard_v2_eval.json
 
-# 4) 从头训练（可选，8 轮配置即发布权重）
-HF_HUB_OFFLINE=1 python train.py \
-  --train data/ai4science_v2/sonic_qc_train.jsonl \
-  --val data/ai4science_v2/sonic_qc_val.jsonl \
-  --output-dir checkpoints/sonic-qc-v2b \
-  --log checkpoints/sonic-qc-v2b/train_log.csv \
-  --epochs 8 --patience 4 --batch-size 8 --grad-accum 2 \
-  --max-len 640 --loss restricted --balance-by label --lr 2e-4 --seed 42
-
-# 5) 单条演示
-HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
+# 4) 1.5B 定向复算（bf16）
+HF_HUB_OFFLINE=1 python ai4science/light_eval.py \
+  --model Qwen/Qwen2.5-1.5B-Instruct --dtype bf16 \
+  --adapter checkpoints/sonic-qc-mixed-lr1e4-1.5b-s42 \
+  --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
+  --data data/ai4science_v2_mixed/sonic_qc_test_hard_v2.jsonl \
+  --output checkpoints/sonic-qc-mixed-lr1e4-1.5b-s42/hard_v2_eval.json
 ```
+
+旧 v0.1.0 的 family 切分命令保留在 README 与历史提交中；其数字只作 legacy 对照，不再作为现口径。
 
 ## 不要做
 
 - 不要跨场景复用 `temperature.json`：温度必须在本场景 val 上重新拟合，始终显式传 `--temperature-output`。
-- 不要用默认 `--max-len 512`：本场景 prompt 实测 412–532 token，会截断候选列表和 `Label:`。
+- 不要用默认 `--max-len 512`：本场景 prompt 实测 488–545 token，会截断候选列表和 `Label:`。
 - 不要把合成域指标写成现场/生产指标。
 
 ## 产物清单
@@ -374,8 +416,11 @@ HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
 | 路径 | 作用 |
 |---|---|
 | `ai4science/README.md` | 调研、场景设计、完整命令 |
-| `ai4science/make_data.py` | 生成数据 + 规则树基线 |
+| `ai4science/CASE_STUDY.md` | 对外叙事定稿（2026-12-05 模型版） |
+| `ai4science/make_data.py` | 生成数据 + 规则树基线（含 `--hard-v2`） |
 | `ai4science/candidates.json` | A–G 候选定义 |
 | `ai4science/demo.py` | 单条观测卡演示 |
-| `data/ai4science_v2/*.jsonl` | v2 四套数据（Release 附件） |
-| `data/ai4science_v2/stats.json` | 切分统计 + 规则树指标 |
+| `ai4science/results/` | hard_v2 逐 adapter 结果与缺失配比 |
+| `data/ai4science_v2_mixed/*.jsonl` | mixed 五套数据 + hard_v2（Release 附件） |
+| `data/ai4science_v2_mixed/stats.json` | 切分统计 + 规则树指标 |
+| `data/ai4science_v2_mixed/hard_v2_stats.json` | hard_v2 缺失配比 + 规则树 0.8651 |

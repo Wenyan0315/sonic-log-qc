@@ -33,8 +33,10 @@ A 几何扩散 / B 井眼 / C 仪器耦合 / D 首波拾取 / E 薄层散射 / F
 | `train.py` | LoRA SFT 训练（completion-only / restricted loss） |
 | `eval.py` | 评估：分类指标 + 温度校准 + 延迟压测 |
 | `ai4science/` | 声波测井场景：数据生成器、规则树基线、演示、评估记录 |
+| `ai4science/CASE_STUDY.md` | 对外叙事定稿（2026-12-05 模型版） |
 | `ai4science/README.md` | 场景设计、物理机制、完整命令与结果解读 |
 | `ai4science/PROGRESS.md` | 实验记录、消融、切分协议与已知问题 |
+| `ai4science/results/` | hard_v2 逐 adapter 结果与数据配比（小文件，不含权重） |
 
 ## 安装
 
@@ -49,14 +51,17 @@ python -m venv .venv
 
 ## 快速开始
 
-从仓库 Release 取附件并解压到对应位置。**v0.2.0 起发布的是当前口径（mixed 切分 + 降方差配方）**；
+从仓库 Release 取附件并解压到对应位置。**v0.3.0 沿用 v0.2.0 的当前口径（mixed 切分 + 降方差配方）**，
+新增 hard_v2 测试侧配对、1.5B 定向 adapter 与 CASE_STUDY；clean/hard/OOD 头条数字未变。
 旧 `v0.1.0`（`sonic-qc-v2b`，family 切分旧配方）保留，但数字不能再当现口径引用。
 
 ```bash
-# 当前口径：mixed 切分合成数据（train/val/test/test_hard/test_ood）
+# 当前口径：mixed 切分合成数据（train/val/test/test_hard/test_ood + hard_v2）
 tar -xzf data-ai4science-v2-mixed.tar.gz   # -> data/ai4science_v2_mixed/
-# 当前口径：三 seed 的 lr1e-4 adapter（seed 42 / 123 / 2026）
+# 当前口径：三 seed 的 lr1e-4 adapter（seed 42 / 123 / 2026，含 hard_v2_light.json）
 tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz  # -> checkpoints/sonic-qc-mixed-lr1e4-s{42,123,2026}/
+# 1.5B 单 seed 定向 adapter（C 类容量对照，含 hard_v2_light.json）
+tar -xzf adapter-sonic-qc-mixed-lr1e4-1.5b.tar.gz  # -> checkpoints/sonic-qc-mixed-lr1e4-1.5b-s42/
 
 # 旧口径（保留，仅作对照；结果见下方「旧配方」）
 # tar -xzf adapter-sonic-qc-v2b.tar.gz
@@ -68,7 +73,11 @@ tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz  # -> checkpoints/sonic-qc-mixed-lr
 python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
   --split-mode mixed --hard-test --ood-test
 
-# 2) 评估当前口径 adapter：clean test
+# 2) 只生成 hard_v2（不重写其它 split；用于核对 F/G 缺失配比与规则树）
+python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
+  --split-mode mixed --hard-v2
+
+# 3) 评估当前口径 adapter：clean test
 HF_HUB_OFFLINE=1 python eval.py \
   --adapter checkpoints/sonic-qc-mixed-lr1e4-s42 \
   --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
@@ -76,7 +85,7 @@ HF_HUB_OFFLINE=1 python eval.py \
   --output checkpoints/sonic-qc-mixed-lr1e4-s42/domain_eval.json \
   --temperature-output checkpoints/sonic-qc-mixed-lr1e4-s42/temperature.json
 
-# 3) 单条观测卡演示
+# 4) 单条观测卡演示
 HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
 ```
 
@@ -99,6 +108,31 @@ hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的�
 标准差降幅按指标为 clean 4.8×、hard 2.2×、OOD 5.3×；新配方抬高的是下限——旧配方最好的 s2026 hard
 反而从 0.9405 降到 0.8730。逐 seed 配对、逐类召回、消融与失败分析见 `ai4science/PROGRESS.md`。
 
+**hard_v2（2026-12-05，测试侧配对）**：A–E 与原 hard 逐条相同，仅让 F/G 各 36 条中的 12 条也缺字段，
+用来量化「有未记录 ⇒ 不是 F」这条捷径。规则树在 hard_v2 上仍是 0.8651。
+
+| 口径 | hard | hard_v2 | Δ(pp) | 新增缺失 F 中丢失 F |
+|---|---:|---:|---:|---:|
+| 0.5B seed 42 | 0.9603 | 0.9444 | −1.59 | 3/12 |
+| 0.5B seed 123 | 0.8929 | 0.8770 | −1.59 | 4/12 |
+| 0.5B seed 2026 | 0.8730 | 0.8532 | −1.98 | 3/12 |
+| **0.5B 均值** | **0.9087** | **0.8915** | **−1.72** | **3.33/12** |
+| 1.5B seed 42（定向） | 0.8730 | 0.8690 | −0.40 | 0/12 |
+
+- 0.5B 三 seed 均值 0.8915 仍高于规则树 0.8651（+2.64pp），但最差 seed 0.8532 已低于规则树 1.19pp：
+  **「hard 首次超过规则树」只在均值口径成立，最差 seed 口径不成立。**
+- 12 条新缺失的 F 中，三个 seed 平均丢 3.33 条，F 召回从 1.000 降到 0.907；旧 hard 里约 1.2–1.6pp
+  的分数由「F 永不缺失」保护出来。完整字段层准确率几乎不动（0.942→0.939），配对成立。
+- hard_v2 只改测试侧，训练侧缺失分布未变；逐 seed 明细与局限见 `ai4science/PROGRESS.md`，
+  原始结果在 `ai4science/results/`。
+
+**1.5B 定向验证（单 seed 42，非规模结论）**：bf16、bs2×accum8、max_len 560，与 0.5B 不同口径。
+hard 0.8730、hard_v2 0.8690；hard C 类召回 0.7222，与 0.5B seed42 完全相同（都是 26/36），
+只改变错分去向。因此 C 类短板更像特征表达/可辨识性问题，不是容量问题；单 seed + 配置差异
+只能作定向观察，不能写成「1.5B 不如 0.5B」。
+该 adapter 的 `adapter_config.json` 记录了本地基座路径；外部复现时用
+`--model Qwen/Qwen2.5-1.5B-Instruct` 覆盖即可。
+
 **旧配方（v0.1.0，family 切分，单 seed `sonic-qc-v2b`，仅作对照）**：
 
 | 口径 | 规则树（数值基线） | LoRA 0.5B（family 切分，单 seed） |
@@ -110,6 +144,25 @@ hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的�
 
 mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、hard 0.8426 ± 0.0992；
 仅换 seed 就能让 clean 在 0.74–0.99 之间摆动，所以单 seed 对比不构成结论。
+
+## CASE_STUDY
+
+对外叙事定稿位于 [ai4science/CASE_STUDY.md](ai4science/CASE_STUDY.md)（2026-12-05 模型版）。
+它以「订单的异常识别与归因」为主线，把声波测井当作形状相同、内容不同的泛化验证；
+数字口径以本 README、`ai4science/PROGRESS.md` 与 `ai4science/results/` 为准，冲突时以产物为准。
+`CASE_STUDY_PART1.md` / `CASE_STUDY_PART2.md` 是派生拆分稿，不随本仓库分发。
+
+## 版本关系
+
+| 版本 | 内容 | 口径 |
+|---|---|---|
+| v0.1.0 | `sonic-qc-v2b` + `data-ai4science-v2` | family 切分、lr 2e-4 / 8 轮、单 seed；仅作 legacy 对照 |
+| v0.2.0 | mixed 数据 + 0.5B lr1e-4 三 seed adapter | mixed 切分；clean 0.9828±0.0298 / hard 0.9087±0.0458 / OOD 0.9735±0.0258 |
+| v0.3.0 | 新增 hard_v2 数据与配对结果、1.5B 定向 adapter、CASE_STUDY | 沿用 v0.2.0 模型与数据；头条 clean/hard/OOD 不变 |
+
+v0.3.0 不重训、不改 v0.2.0 的三个 0.5B adapter；新增的是测试侧 hard_v2、对应结果文件与 1.5B 定向产物。
+hard_v2 只动测试侧，训练侧的缺失分布仍未对齐，因此 0.8915 不是「重训后的新头条」，而是同一批 adapter
+在更严测试集上的配对读数。
 
 ## 边界
 
@@ -123,6 +176,6 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 
 - 代码：Apache-2.0，见 `LICENSE`。
 - 合成数据集：CC BY 4.0，见 `DATA_LICENSE.md`。
-- 基座 `Qwen/Qwen2.5-0.5B-Instruct` 遵循其上游许可。
+- 基座 `Qwen/Qwen2.5-0.5B-Instruct` 与 1.5B 定向对照使用的 `Qwen/Qwen2.5-1.5B-Instruct` 遵循其上游许可。
 
 文献来源与场景调研见 `ai4science/README.md` 第 1 节。

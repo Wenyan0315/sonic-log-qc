@@ -11,6 +11,8 @@ Frazer et al. (1997, GJI)、Frazer & Sun (1998, Geophysics)。
 
 用法:
     python ai4science/make_data.py --out-dir data/ai4science_v2 --hard-test
+    # 只生成 hard_v2（F/G 也按约 1/3 缺字段），不重写其它 split
+    python ai4science/make_data.py --out-dir data/ai4science_v2_mixed --hard-v2
 """
 
 from __future__ import annotations
@@ -403,8 +405,18 @@ def evaluate(rows):
             "per_label": per_label}
 
 
-def make_row(label, family, rng, hard, idx, extrap=False):
+def make_row(label, family, rng, hard, idx, extrap=False, v2_rng=None, v2_counter=None):
     o = _make_observations(label, rng, hard, extrap=extrap)
+    # hard_v2：只给 F/G 补上“未记录”。用每 3 条取 1 条的确定性配额（≈33%），
+    # 让 F/G 与 A–E 的 30% 同量级且跨模板族均匀；字段从同一个池随机抽。
+    # 用独立的 v2_rng/v2_counter，保证 A–E 与现有 hard 集逐条一致，不扰动主随机流。
+    if v2_counter is not None and hard and label in ("F", "G"):
+        k = v2_counter.get(label, 0)
+        v2_counter[label] = k + 1
+        if k % 3 == 0:
+            # 只用所有模板族都会渲染 _val 的字段；grad 在 family 2 里是直接打印原值，
+            # 放进来会出现「meta 缺了但卡片仍显示」的空缺，故排除。
+            o["missing_field"] = v2_rng.choice(["cal", "ecc", "jump", "notch"])
     meta = {
         "label": label,
         "lithology": o["lith"],
@@ -444,11 +456,16 @@ def make_row(label, family, rng, hard, idx, extrap=False):
     }
 
 
-def generate(seed, per_family, hard_test, split_mode="family", extrap=False):
+def generate(seed, per_family, hard_test, split_mode="family", extrap=False, hard_v2=False):
     """split_mode=family：按模板族隔离（每类留 1 族给 val/test，跨渲染泛化）；
     split_mode=mixed：每个 split 都保留全部 6 个模板族（同渲染 in-distribution 协议）。
+
+    hard_v2=True：在 hard 的基础上，让 F/G 也按约 1/3 缺字段（确定性配额，独立随机流），
+    用于堵掉「有未记录 ⇒ 不是 F」的捷径；A–E 与普通 hard 完全一致。
     """
     rng = random.Random(seed)
+    v2_rng = random.Random(seed + 7717) if hard_v2 else None
+    v2_counter = {} if hard_v2 else None
     splits = {"train": [], "val": [], "test": []}
     idx = 0
     if split_mode == "family":
@@ -460,7 +477,8 @@ def generate(seed, per_family, hard_test, split_mode="family", extrap=False):
                     for _ in range(per_family):
                         idx += 1
                         row = make_row(label, family, rng, hard=(hard_test and split == "test"),
-                                       idx=idx, extrap=extrap)
+                                       idx=idx, extrap=extrap, v2_rng=v2_rng,
+                                       v2_counter=v2_counter)
                         row["split"] = split
                         splits[split].append(row)
         return splits
@@ -474,7 +492,8 @@ def generate(seed, per_family, hard_test, split_mode="family", extrap=False):
                 split = "train" if j < n_train else ("val" if j < n_train + n_val else "test")
                 idx += 1
                 row = make_row(label, family, rng, hard=(hard_test and split == "test"),
-                               idx=idx, extrap=extrap)
+                               idx=idx, extrap=extrap, v2_rng=v2_rng,
+                               v2_counter=v2_counter)
                 row["split"] = split
                 splits[split].append(row)
     return splits
@@ -497,7 +516,35 @@ def main():
                         help="family=按模板族隔离；mixed=每个 split 都含全部模板族")
     parser.add_argument("--ood-test", action="store_true",
                         help="额外生成分布外测试集：噪声/层厚/井径推到训练范围之外")
+    parser.add_argument("--hard-v2", action="store_true",
+                        help="只生成 hard_v2：F/G 与 A–E 同比例（三成）缺字段，堵掉未记录捷径")
     args = parser.parse_args()
+
+    if args.hard_v2:
+        rows = generate(args.seed + 1, args.per_family, hard_test=True,
+                        split_mode=args.split_mode, hard_v2=True)["test"]
+        write_jsonl(args.out_dir / "sonic_qc_test_hard_v2.jsonl", rows)
+        miss = {lab: sum(1 for r in rows if r["label"] == lab and r["meta"]["missing_field"])
+                for lab in LABELS}
+        total = {lab: sum(1 for r in rows if r["label"] == lab) for lab in LABELS}
+        stats = {
+            "version": "v2-hard-v2",
+            "seed": args.seed + 1,
+            "split_mode": args.split_mode,
+            "note": ("A–E 与 hard 逐条一致（30% 缺各自的关键次级字段）；"
+                     "F/G 按每 3 条取 1 条的配额（36 条中 12 条，约 33%）缺字段，"
+                     "字段从 {cal,ecc,jump,notch} 均匀抽取（都保证在所有模板族里渲染为未记录），"
+                     "且跨模板族均匀。"
+                     "因此「有未记录 ⇒ 不是 F」不再成立。"),
+            "missing_by_label": {lab: f"{miss[lab]}/{total[lab]}" for lab in LABELS},
+            "splits": {"test_hard_v2": evaluate(rows)},
+        }
+        (args.out_dir / "hard_v2_stats.json").write_text(
+            json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps({k: stats[k] for k in ("version", "note", "missing_by_label")},
+                         ensure_ascii=False, indent=2))
+        print(json.dumps(stats["splits"]["test_hard_v2"], ensure_ascii=False))
+        return
 
     splits = generate(args.seed, args.per_family, hard_test=False, split_mode=args.split_mode)
     stats = {"version": "v2", "task": TASK, "seed": args.seed,

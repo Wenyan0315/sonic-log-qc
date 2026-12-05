@@ -1,15 +1,16 @@
 # AI for Science 示例：声波测井衰减剖面可信度归因
 
-> **校验状态（2026-12-03）**：v2 已消除 v1 的结论词泄漏；规则树 clean 0.9929 / hard 0.9028（family 切分），
+> **校验状态（2026-12-05）**：v2 已消除 v1 的结论词泄漏；规则树 clean 0.9929 / hard 0.9028（family 切分），
 > mixed 切分下为 0.9841 / 0.8651，数值信号可分。
 > 原先 family 切分（每类留 1 个未见模板族）下 0.5B hard 只有 0.7000、B 召回 0.075；
 > 改成每个 split 都含全部模板族的 mixed 切分后，**三个 seed 的 clean 为 0.9074±0.1432、
 > hard 0.8426±0.0992**，B 召回回到 0.69–0.97。进一步把配方改成 lr 1e-4 + warmup 10% + 固定 10 轮后，
 > **三 seed 为 clean 0.9828±0.0298、hard 0.9087±0.0458、OOD 0.9735±0.0258。**
-> **hard 均值首次高于规则树 0.8651，但这是同一 252 条 hard 上的配对点估计，最差 seed 只高约 2 条样本；
+> **hard 均值 0.9087 与最差 seed 0.8730 都高于规则树 0.8651；但在 hard_v2（F 也按 33% 缺字段）的测试侧配对下，
+> 均值 0.8915 仍高 2.64pp，最差 seed 0.8532 则低于规则树 1.19pp——「hard 首次超过规则树」只在均值口径成立，A–E 未变。
 > 标准差降幅按指标分别为 clean 4.8×、hard 2.2×、OOD 5.3×；且旧配方最好的 s2026 hard 反而从 0.9405 降到 0.8730。**
-> **关键教训：seed 方差（clean 跨度 0.74–0.99）大于模型/配置差异，之前 1.5B/3B/rank64/CoT 的单 seed 对比都不构成结论。**
-> 详见 `PROGRESS.md` 的「降方差组」与「切分协议与多 seed 验证」两节。
+> **关键教训：seed 方差（旧配方 clean 跨度 0.74–0.99）大于模型/配置差异，之前 1.5B/3B/rank64/CoT 的单 seed 对比都不构成结论。**
+> 详见 `PROGRESS.md` 的「降方差组」「1.5B 定向验证」与「hard_v2 评测」三节。
 
 这个目录把「异常识别 + 归因」的打分模型迁移到地球物理测井，作为多场景泛化验证的一部分：
 输入不是通用工单，而是一张声波测井观测卡；输出不是“岩石衰减是多少”，而是
@@ -136,10 +137,12 @@
 - 每个标签 6 套写法（模板族），按 `family_id` 做组隔离切分，避免同一写法跨 train/test；
 - 7 个标签 × 6 族 × 40 条 = 1680 条；train / val / test = 1120 / 280 / 280；
 - 额外生成 `sonic_qc_test_hard.jsonl`（280 条）：A–E 中约 30% 把次级字段改成“未记录”，其余用近阈值和部分冲突证据，模拟真实测井里“证据不全/互相打架”的情况；
+- 额外生成 `sonic_qc_test_hard_v2.jsonl`（mixed 切分 252 条，2026-12-05）：A–E 与原 hard 逐条一致，F/G 各 36 条中的 12 条也缺字段，用来堵「有未记录 ⇒ 不是 F」的捷径；
 - 备注句只放中性干扰项（开发井、泥浆、VSP、含气、取心、刻度记录等），防止模型靠关键词。
 
 合成的是**观测卡**，不是波形。这样既保留了论文的因果结构，又避免伪造“论文原始波形”。
-v1 的结论句版本保留在 `data/ai4science/`，只作为“线索泄漏”的反面教材；v2 用 `data/ai4science_v2/`。
+v1 的结论句版本保留在 `data/ai4science/`，只作为“线索泄漏”的反面教材；v2 用 `data/ai4science_v2/`，
+mixed 切分与 hard_v2 在 `data/ai4science_v2_mixed/`。
 
 ---
 
@@ -174,6 +177,14 @@ hard 0.8426±0.0992；再把配方改成 lr 1e-4 + warmup 10% + 固定 10 轮，
 family 切分下 B 明显塌缩（B 召回 0.075，24/40 判 G、13/40 判 F），是“训练里没见过的模板族”所致；
 mixed 切分下 B 召回回到 0.69–0.97。温度 1.81 在 clean test 上反而让 NLL/ECE 变差，温度只对同分布 val 可靠。
 
+2026-12-05 新增 hard_v2 测试侧配对：A–E 与原 hard 逐条相同，F/G 各 12/36 缺字段，规则树仍为 0.8651。
+0.5B 三 seed 为 0.9444 / 0.8770 / 0.8532，均值 **0.8915**（较 hard −1.72pp），仍高于规则树 2.64pp；
+但最差 seed 0.8532 低于规则树 1.19pp——**「hard 首次超过规则树」只在均值口径成立**。
+12 条新缺失的 F 中，三个 seed 平均丢 3.33 条，F 召回 1.000→0.907；旧 hard 里约 1.2–1.6pp
+由「F 永不缺失」保护出来。1.5B 单 seed 定向为 hard 0.8730、hard_v2 0.8690，hard C 召回 0.7222
+与 0.5B seed42 相同（都是 26/36），只改变错分去向，不能据此下规模结论。
+逐 seed 明细与局限见 `PROGRESS.md`「hard_v2 评测」，原始结果在 `results/`。
+
 ---
 
 ## 6. 跑模型
@@ -197,6 +208,17 @@ python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
 ```
 
 产出 `sonic_qc_{train,val,test,test_hard,test_ood}.jsonl` 与 `stats.json`（含规则树基线）。
+
+hard_v2（只生成一份新 hard，不重写其它文件）：F/G 也按每 3 条取 1 条（36 条中 12 条）缺字段，
+字段从 `{cal,ecc,jump,notch}` 抽取，A–E 与原 hard 逐条一致，用于堵掉「有未记录 ⇒ 不是 F」的捷径：
+
+```bash
+python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
+  --split-mode mixed --hard-v2
+```
+
+产出 `sonic_qc_test_hard_v2.jsonl` 与 `hard_v2_stats.json`（含逐标签缺失配比与规则树 0.8651）。
+生成是确定性的；同一 seed 与 Release 附件逐字节一致。
 
 ### 6.2 零样本：基座对照（可复现）
 
@@ -250,6 +272,21 @@ HF_HUB_OFFLINE=1 python eval.py \
 
 > `sonic-qc-v2b` 是跑满 8 epoch 的正式 adapter；它的 clean/hard 指标与逐类召回已写在其目录下。
 
+hard_v2 上单独复算 accuracy 与逐类召回（用轻量脚本，避免覆盖已发布的配对结果）：
+
+```bash
+HF_HUB_OFFLINE=1 python ai4science/light_eval.py \
+  --model Qwen/Qwen2.5-0.5B-Instruct --dtype fp32 \
+  --adapter checkpoints/sonic-qc-mixed-lr1e4-s42 \
+  --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
+  --data data/ai4science_v2_mixed/sonic_qc_test_hard_v2.jsonl \
+  --output checkpoints/sonic-qc-mixed-lr1e4-s42/hard_v2_eval.json
+```
+
+已发布的 `hard_v2_light.json` 把同一 adapter 在 hard 与 hard_v2 上的两次结果按 `id` 配对；
+A–E 卡片逐字相同，因此 `changed_AE=0`，分数变化只来自 F/G 新增的「未记录」。
+0.5B 三个 seed 与 1.5B 的配对结果汇总在 `ai4science/results/`。
+
 ### 6.5 单条演示
 
 ```bash
@@ -273,8 +310,9 @@ HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
    但 mixed 切分下三 seed hard 0.8426±0.0992、B 召回 0.69–0.97；换成降方差配方后 hard 升到 0.9087±0.0458。
    这是切分与配方两个因素一起变的结果，不能拆成单一原因。C 类（仪器耦合）仍是短板，三 seed 均值召回 0.704。
 5. **hard 的「未记录」与标签相关**：训练集只有 G 有缺失字段，hard 的 A–E 约 1/4–1/3 缺失、F 永不缺失。
-   所以「有未记录 ⇒ 不是 F」在 hard 上是有效捷径，可能抬高 hard 分数；下一版 hard 会让 F/G 也按同比例缺字段
-   （细节见 `PROGRESS.md`「数据审计」）。
+   所以「有未记录 ⇒ 不是 F」在 hard 上是有效捷径，可能抬高 hard 分数。2026-12-05 的 hard_v2 只改测试侧，
+   让 F/G 也各 12/36 缺字段，用来量化这条捷径（0.9087→0.8915）；训练侧缺失分布仍未对齐
+   （细节见 `PROGRESS.md`「数据审计」与「hard_v2 评测」）。
 6. **G 的语义是“多因素叠加、主因不可分”**，不是“没有异常”，也不是“以上都不匹配”。
 7. **v1 的 1.0 不能再用**。v1 的结论句版本已被去线索消融证伪；v2 读数见第 5 节与 `PROGRESS.md`。
 8. **单 seed 数字不能单独引用**：0.5B 同配置同数据仅换 seed，clean 可在 0.74–0.99 之间摆动；
@@ -285,15 +323,18 @@ HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-v2b
 ## 8. 下一步
 
 1. **独立复评 v2**：让另一个 agent 重新检查固定字段卡是否还有关键词捷径、D/A/E 的物理量级是否自洽。
-2. **模型读数（2026-12-03）**：零样本 clean/hard 0.1429；family 切分 0.5B 8 轮 clean 0.9536 / hard 0.7000；
+2. **模型读数（2026-12-05）**：零样本 clean/hard 0.1429；family 切分 0.5B 8 轮 clean 0.9536 / hard 0.7000；
    mixed 切分三个 seed clean 0.9074±0.1432、hard 0.8426±0.0992；
    **降方差配方（lr 1e-4 + warmup 10% + 10 轮）三 seed clean 0.9828±0.0298、hard 0.9087±0.0458、
    OOD 0.9735±0.0258。**
-   读数：hard 均值高于规则树 0.8651，但最差 seed 仅高约 2 条样本；标准差降幅 clean 4.8×、hard 2.2×、OOD 5.3×；
+   读数：hard 均值高于规则树 0.8651；hard_v2 测试侧配对后均值 0.8915（+2.64pp），最差 seed 0.8532（−1.19pp），
+   所以「超过规则树」只在均值口径成立。标准差降幅 clean 4.8×、hard 2.2×、OOD 5.3×；
    新配方抬高下限（seed123 +15–21pp），没有抬高上限（s2026 hard 0.9405→0.8730）。
    当前唯一明显短板是 hard 的 C 类（仪器耦合，三 seed 均值召回 0.704）。
+   1.5B 单 seed 定向验证已完成：hard C 召回 0.7222，与 0.5B seed42 相同（26/36），只改错分去向；
+   因 dtype/batch/max_len 不同且仅单 seed，不能写成规模结论。
    已做完的消融（均为 family 切分单 seed，仅作方向参考）：rank 64 更差（clean 0.6286）、
-   关键数值前置无效（val≈0.32）、3B 过拟合（hard 0.3429）、1.5B B 召回升但 C/G 塌。
+   关键数值前置无效（val≈0.32）、3B 过拟合（hard 0.3429）。
 3. **第二套场景：1991 年煤层 CWA 解释异常归因**。槽位草案：
    A 灰分/水分响应方程不适用；B 井径/泥浆侵入；C 曲线刻度漂移或跳变；D 薄层/夹矸；
    F 解释可信；G 多因素叠加。前向模型可用密度/电阻率线性混合 + 最小二乘残差，标签同样由生成机制决定。
@@ -317,6 +358,9 @@ Q 的估计、波形反演、几何扩散校正仍由传统方法完成，模型
 | `ai4science/make_data.py` | 物理合成数据生成器 + 规则树基线 |
 | `ai4science/candidates.json` | A–G 候选语义（可作为任意接入方的候选定义） |
 | `ai4science/demo.py` | 单条观测卡的模型演示 |
+| `ai4science/CASE_STUDY.md` | 对外叙事定稿（2026-12-05 模型版） |
+| `ai4science/results/` | hard_v2 逐 adapter 结果与缺失配比 |
 | `data/ai4science_v2/sonic_qc_{train,val,test,test_hard}.jsonl` | v2 固定字段数据（`data/` 已被 gitignore，随 Release 附件分发） |
+| `data/ai4science_v2_mixed/sonic_qc_{train,val,test,test_hard,test_ood,test_hard_v2}.jsonl` | mixed 切分数据（含 hard_v2，随 Release 附件分发） |
 | `data/ai4science_v2/stats.json` | v2 切分统计 + 规则树基线 |
 | `data/ai4science/*.jsonl` | v1 结论句版本，仅作线索泄漏的反面教材 |
