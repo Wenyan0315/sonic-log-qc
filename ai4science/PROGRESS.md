@@ -417,7 +417,8 @@ HF_HUB_OFFLINE=1 python ai4science/light_eval.py \
 | 路径 | 作用 |
 |---|---|
 | `ai4science/README.md` | 调研、场景设计、完整命令 |
-| `ai4science/CASE_STUDY.md` | 对外叙事定稿（2026-12-05 模型版） |
+| `ai4science/CASE_STUDY.md` | 对外叙事定稿合并稿（2026-12-05 模型版，以此为准） |
+| `ai4science/CASE_STUDY_PART1.md` / `PART2.md` | 合并稿派生的只读拆分版，不单独编辑 |
 | `ai4science/make_data.py` | 生成数据 + 规则树基线（含 `--hard-v2`） |
 | `ai4science/candidates.json` | A–G 候选定义 |
 | `ai4science/demo.py` | 单条观测卡演示 |

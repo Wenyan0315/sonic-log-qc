@@ -33,7 +33,9 @@ A 几何扩散 / B 井眼 / C 仪器耦合 / D 首波拾取 / E 薄层散射 / F
 | `train.py` | LoRA SFT 训练（completion-only / restricted loss） |
 | `eval.py` | 评估：分类指标 + 温度校准 + 延迟压测 |
 | `ai4science/` | 声波测井场景：数据生成器、规则树基线、演示、评估记录 |
-| `ai4science/CASE_STUDY.md` | 对外叙事定稿（2026-12-05 模型版） |
+| `ai4science/CASE_STUDY.md` | 对外叙事定稿合并稿（2026-12-05 模型版，以此为准） |
+| `ai4science/CASE_STUDY_PART1.md` | 合并稿派生的只读拆分版（上），不单独编辑 |
+| `ai4science/CASE_STUDY_PART2.md` | 合并稿派生的只读拆分版（下），不单独编辑 |
 | `ai4science/README.md` | 场景设计、物理机制、完整命令与结果解读 |
 | `ai4science/PROGRESS.md` | 实验记录、消融、切分协议与已知问题 |
 | `ai4science/results/` | hard_v2 逐 adapter 结果与数据配比（小文件，不含权重） |
@@ -51,8 +53,8 @@ python -m venv .venv
 
 ## 快速开始
 
-从仓库 Release 取附件并解压到对应位置。**v0.3.1 是文档与可复现性补丁**：
-修正解压路径与 adapter 缺失时的报错行为，评估输出不再覆盖已发布文件；模型、数据与指标均与 v0.3.0 相同。
+从仓库 Release 取附件并解压到对应位置。**v0.3.1 修正解压路径与 adapter 报错行为，
+v0.3.2 同步 CASE_STUDY 正文；两个补丁都不改模型、数据与指标。**
 
 | 附件 | 解压后 |
 |---|---|
@@ -169,10 +171,13 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 
 ## CASE_STUDY
 
-对外叙事定稿位于 [ai4science/CASE_STUDY.md](ai4science/CASE_STUDY.md)（2026-12-05 模型版）。
+对外叙事定稿位于 [ai4science/CASE_STUDY.md](ai4science/CASE_STUDY.md)（2026-12-05 模型版合并稿）。
 它以「订单的异常识别与归因」为主线，把声波测井当作形状相同、内容不同的泛化验证；
+**合并稿是唯一权威正文，v0.3.2 起与本地版本逐字一致。**
+[ai4science/CASE_STUDY_PART1.md](ai4science/CASE_STUDY_PART1.md) /
+[ai4science/CASE_STUDY_PART2.md](ai4science/CASE_STUDY_PART2.md) 是由合并稿派生的只读拆分版，
+内容与数字口径与合并稿一致；修改时先改合并稿再重新派生，不要单独编辑拆分版。
 数字口径以本 README、`ai4science/PROGRESS.md` 与 `ai4science/results/` 为准，冲突时以产物为准。
-`CASE_STUDY_PART1.md` / `CASE_STUDY_PART2.md` 是派生拆分稿，不随本仓库分发。
 
 ## 版本关系
 
@@ -182,6 +187,10 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 | v0.2.0 | mixed 数据 + 0.5B lr1e-4 三 seed adapter | mixed 切分；clean 0.9828±0.0298 / hard 0.9087±0.0458 / OOD 0.9735±0.0258 |
 | v0.3.0 | 新增 hard_v2 数据与配对结果、1.5B 定向 adapter、CASE_STUDY | 沿用 v0.2.0 模型与数据；头条 clean/hard/OOD 不变 |
 | v0.3.1 | 文档与可复现性补丁：修正 quickstart 解压路径、adapter 缺失显式报错、评估输出独立化 | 与 v0.3.0 相同；模型/数据/指标未变 |
+| v0.3.2 | CASE_STUDY 正文同步：更新为本地 2026-12-05 合并稿，并纳入派生只读拆分版 | 与 v0.3.1 相同；模型/数据/指标未变 |
+
+v0.3.2 不重训、不改数据与 adapter，只同步 `CASE_STUDY.md` 正文、新增 `CASE_STUDY_PART1.md` /
+`CASE_STUDY_PART2.md` 两个派生只读拆分版，并更新分发说明；v0.3.1 的可复现性修正继续有效。
 
 v0.3.1 不重训、不改数据与 adapter，只改文档、`eval.py` 与 `demo.py` 的输入校验和输出路径；
 v0.3.0 的 hard_v2 读数与三 seed 头条继续有效。

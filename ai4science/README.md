@@ -362,7 +362,9 @@ Q 的估计、波形反演、几何扩散校正仍由传统方法完成，模型
 | `ai4science/make_data.py` | 物理合成数据生成器 + 规则树基线 |
 | `ai4science/candidates.json` | A–G 候选语义（可作为任意接入方的候选定义） |
 | `ai4science/demo.py` | 单条观测卡的模型演示 |
-| `ai4science/CASE_STUDY.md` | 对外叙事定稿（2026-12-05 模型版） |
+| `ai4science/CASE_STUDY.md` | 对外叙事定稿合并稿（2026-12-05 模型版，以此为准） |
+| `ai4science/CASE_STUDY_PART1.md` | 合并稿派生的只读拆分版（上），不单独编辑 |
+| `ai4science/CASE_STUDY_PART2.md` | 合并稿派生的只读拆分版（下），不单独编辑 |
 | `ai4science/results/` | hard_v2 逐 adapter 结果与缺失配比 |
 | `data/ai4science_v2/sonic_qc_{train,val,test,test_hard}.jsonl` | v2 固定字段数据（`data/` 已被 gitignore，随 Release 附件分发） |
 | `data/ai4science_v2_mixed/sonic_qc_{train,val,test,test_hard,test_ood,test_hard_v2}.jsonl` | mixed 切分数据（含 hard_v2，随 Release 附件分发） |
