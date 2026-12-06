@@ -54,7 +54,8 @@ python -m venv .venv
 ## 快速开始
 
 从仓库 Release 取附件并解压到对应位置。**v0.3.1 修正解压路径与 adapter 报错行为，
-v0.3.2/0.3.3 同步 CASE_STUDY 正文并完成 hard_v2 归因更正；这些补丁都不改模型、数据与指标。**
+v0.3.2–0.3.4 同步 CASE_STUDY 正文、完成 hard_v2 归因更正，并把同口径写回
+ai4science/README 与 PROGRESS；这些补丁都不改模型、数据与指标。**
 
 | 附件 | 解压后 |
 |---|---|
@@ -189,10 +190,11 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 | v0.3.1 | 文档与可复现性补丁：修正 quickstart 解压路径、adapter 缺失显式报错、评估输出独立化 | 与 v0.3.0 相同；模型/数据/指标未变 |
 | v0.3.2 | CASE_STUDY 正文同步：更新为本地 2026-12-05 合并稿，并纳入派生只读拆分版 | 与 v0.3.1 相同；模型/数据/指标未变 |
 | v0.3.3 | CASE_STUDY 更正：hard_v2 的 2×2 消融否证「通用捷径」，归因改为失去 0.0 kHz 标记 | 与 v0.3.2 相同；模型/数据/指标未变 |
+| v0.3.4 | ai4science/README 与 PROGRESS 同步 2×2 口径：hard_v2 的 F 下降来自失去 0.0 kHz 标记 | 与 v0.3.3 相同；模型/数据/指标未变 |
 
-v0.3.3 不重训、不改数据与 adapter，只更新三份 CASE_STUDY 正文：hard_v2 的 2×2 消融显示
-F 召回下降来自失去卡片里的 0.0 kHz 标记，而不是「有未记录 ⇒ 不是 F」的通用捷径；
-0.5B 实际依赖该字段，1.5B 在四份变体上 F 召回均为 1.000。v0.3.2 及更早的其余结论继续有效。
+v0.3.4 不重训、不改数据与 adapter，只把 `ai4science/README.md` 与 `ai4science/PROGRESS.md`
+同步到最新口径（含 hard_v2 的 2×2 消融与 C 类容量表述），消除与 CASE_STUDY 的冲突；
+v0.3.3 及更早的结论继续有效。
 
 v0.3.2 不重训、不改数据与 adapter，只同步 `CASE_STUDY.md` 正文、新增 `CASE_STUDY_PART1.md` /
 `CASE_STUDY_PART2.md` 两个派生只读拆分版，并更新分发说明；v0.3.1 的可复现性修正继续有效。
