@@ -178,6 +178,8 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 [ai4science/CASE_STUDY_PART2.md](ai4science/CASE_STUDY_PART2.md) 是由合并稿派生的只读拆分版，
 内容与数字口径与合并稿一致；修改时先改合并稿再重新派生，不要单独编辑拆分版。
 数字口径以本 README、`ai4science/PROGRESS.md` 与 `ai4science/results/` 为准，冲突时以产物为准。
+v0.3.5 之后的 CASE_STUDY 文本更正（如 C 段匹配配置对照：0.5B 11/36、1.5B 26/36，净 +1.19pp）
+直接提交 main，不单独发版；这些更正只动文档，模型与数据未变。
 
 ## 版本关系
 
