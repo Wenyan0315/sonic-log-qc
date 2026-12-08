@@ -44,7 +44,8 @@ A 几何扩散 / B 井眼 / C 仪器耦合 / D 首波拾取 / E 薄层散射 / F
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
 基座默认使用 `Qwen/Qwen2.5-0.5B-Instruct`，首次运行按模型名自动下载。
@@ -53,8 +54,9 @@ python -m venv .venv
 
 ## 快速开始
 
-从仓库 Release 取附件并解压到对应位置。**v0.3.1 修正解压路径与 adapter 报错行为，
-v0.3.2–0.3.5 同步 CASE_STUDY 正文、hard_v2 归因与成对渲染结论；这些补丁都不改模型、数据与指标。**
+从仓库 [Releases](https://github.com/Wenyan0315/sonic-log-qc/releases/latest) 取附件并解压到对应位置。
+**v0.3.1 修正解压路径与 adapter 报错行为，v0.3.2–0.3.5 同步 CASE_STUDY 正文、hard_v2 归因与成对渲染结论；
+这些补丁都不改模型、数据与指标。**
 
 | 附件 | 解压后 |
 |---|---|
@@ -100,7 +102,8 @@ python ai4science/make_data.py --out-dir data/ai4science_v2_mixed \
   --split-mode mixed --hard-v2
 
 # 3) 评估当前口径 adapter：clean test（输出到独立 runs/，不写 adapter 目录）
-HF_HUB_OFFLINE=1 python eval.py \
+# 首次运行需要下载基座；基座已缓存时可加 HF_HUB_OFFLINE=1
+python eval.py \
   --adapter checkpoints/sonic-qc-mixed-lr1e4-s42 \
   --val data/ai4science_v2_mixed/sonic_qc_val.jsonl \
   --data data/ai4science_v2_mixed/sonic_qc_test.jsonl \
@@ -108,7 +111,7 @@ HF_HUB_OFFLINE=1 python eval.py \
   --temperature-output runs/sonic-qc-mixed-lr1e4-s42/temperature.json
 
 # 4) 单条观测卡演示
-HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
+python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-lr1e4-s42
 ```
 
 `eval.py` 在 `--adapter` 目录缺失时直接报错并给出解压命令，不会静默退回基座；
@@ -129,11 +132,13 @@ HF_HUB_OFFLINE=1 python ai4science/demo.py --adapter checkpoints/sonic-qc-mixed-
 | 规则树（数值基线，mixed） | 0.9841 | 0.8651 | 0.9365 |
 
 hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的配对点估计，最差 seed 只高约 2 条样本；
-标准差降幅按指标为 clean 4.8×、hard 2.2×、OOD 5.3×；新配方抬高的是下限——旧配方最好的 s2026 hard
-反而从 0.9405 降到 0.8730。逐 seed 配对、逐类召回、消融与失败分析见 `ai4science/PROGRESS.md`。
+标准差降幅按指标为 clean 4.8×、hard 2.2×、OOD 5.3×。新配方两端都升：下限 0.7421→0.8730，
+上限 0.9405→0.9603；但 s2026 自身仍从 0.9405 回落到 0.8730，所以是收缩分布，不是每个 seed 都变好。
+逐 seed 配对、逐类召回、消融与失败分析见 `ai4science/PROGRESS.md`。
 
-**hard_v2（2026-12-05，测试侧配对）**：A–E 与原 hard 逐条相同，仅让 F/G 各 36 条中的 12 条也缺字段，
-用来量化「有未记录 ⇒ 不是 F」这条捷径。规则树在 hard_v2 上仍是 0.8651。
+**hard_v2（2026-12-05，测试侧配对）**：A–E 与原 hard 逐条相同，仅让 F/G 各 36 条中的 12 条也缺字段。
+设计意图是堵「有未记录 ⇒ 不是 F」这条捷径；2×2 消融显示真正起作用的是 F 的 0.0 kHz 标记（见下）。
+规则树在 hard_v2 上仍是 0.8651。
 
 | 口径 | hard | hard_v2 | Δ(pp) | 新增缺失 F 中丢失 F |
 |---|---:|---:|---:|---:|
@@ -145,15 +150,17 @@ hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的�
 
 - 0.5B 三 seed 均值 0.8915 仍高于规则树 0.8651（+2.64pp），但最差 seed 0.8532 已低于规则树 1.19pp：
   **「hard 首次超过规则树」只在均值口径成立，最差 seed 口径不成立。**
-- 12 条新缺失的 F 中，三个 seed 平均丢 3.33 条，F 召回从 1.000 降到 0.907；旧 hard 里约 1.2–1.6pp
-  的分数由「F 永不缺失」保护出来。完整字段层准确率几乎不动（0.942→0.939），配对成立。
+- 12 条新缺失的 F 中，三个 seed 平均丢 3.33 条，F 召回从 1.000 降到 0.907；只加「未记录」、
+  保留 0.0 kHz 时 F 召回仍为 1.000，只去掉 0.0 kHz 时降到 0.287。旧 hard 里约 1.2–1.6pp
+  的分数由「F 始终显示 0.0 kHz」保护出来。完整字段层准确率几乎不动（0.942→0.939），配对成立。
 - hard_v2 只改测试侧，训练侧缺失分布未变；逐 seed 明细与局限见 `ai4science/PROGRESS.md`，
   原始结果在 `ai4science/results/`。
 
-**1.5B 定向验证（单 seed 42，非规模结论）**：bf16、bs2×accum8、max_len 560，与 0.5B 不同口径。
-hard 0.8730、hard_v2 0.8690；hard C 类召回 0.7222，与 0.5B seed42 完全相同（都是 26/36），
-只改变错分去向。因此 C 类短板更像特征表达/可辨识性问题，不是容量问题；单 seed + 配置差异
-只能作定向观察，不能写成「1.5B 不如 0.5B」。
+**1.5B 定向验证（单 seed 42，非规模结论）**：bf16、bs2×accum8、max_len 560；发布版 0.5B adapter
+为 fp32 配方，直接对照不是同口径。hard 0.8730、hard_v2 0.8690；hard C 类召回 0.7222（26/36）。
+按匹配 bf16 配置重训后，0.5B 三个 seed 的 C 命中为 11 / 24 / 21（均值 18.67，sd 6.8），
+1.5B 单 seed 为 26/36：容量和配方都是一阶因素，方向上 1.5B 更好，但 0.5B 的 seed 方差与容量差
+同量级，不能写成稳健结论；1.5B 也因成本未做三 seed。
 该 adapter 的 `adapter_config.json` 记录了本地基座路径；外部复现时用
 `--model Qwen/Qwen2.5-1.5B-Instruct` 覆盖即可。
 
