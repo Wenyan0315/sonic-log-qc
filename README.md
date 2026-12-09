@@ -75,7 +75,7 @@ tar -xzf data-ai4science-v2-mixed.tar.gz -C data
 # 当前口径：三 seed 的 lr1e-4 adapter（seed 42 / 123 / 2026，含 hard_v2_light.json）
 tar -xzf adapter-sonic-qc-mixed-lr1e4.tar.gz -C checkpoints
 
-# 1.5B 单 seed 定向 adapter（C 类容量对照，含 hard_v2_light.json）
+# 1.5B seed42 定向 adapter（C 类容量对照；seed123 仅正文引用，未随附件发布）
 tar -xzf adapter-sonic-qc-mixed-lr1e4-1.5b.tar.gz -C checkpoints
 
 # 旧口径（保留，仅作对照；结果见下方「旧配方」）
@@ -146,7 +146,7 @@ hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的�
 | 0.5B seed 123 | 0.8929 | 0.8770 | −1.59 | 4/12 |
 | 0.5B seed 2026 | 0.8730 | 0.8532 | −1.98 | 3/12 |
 | **0.5B 均值** | **0.9087** | **0.8915** | **−1.72** | **3.33/12** |
-| 1.5B seed 42（定向） | 0.8730 | 0.8690 | −0.40 | 0/12 |
+| 1.5B seed 42（定向；seed123 仅 C 对照） | 0.8730 | 0.8690 | −0.40 | 0/12 |
 
 - 0.5B 三 seed 均值 0.8915 仍高于规则树 0.8651（+2.64pp），但最差 seed 0.8532 已低于规则树 1.19pp：
   **「hard 首次超过规则树」只在均值口径成立，最差 seed 口径不成立。**
@@ -156,11 +156,11 @@ hard 均值 0.9087 高于规则树 0.8651，但这是同一 252 条 hard 上的�
 - hard_v2 只改测试侧，训练侧缺失分布未变；逐 seed 明细与局限见 `ai4science/PROGRESS.md`，
   原始结果在 `ai4science/results/`。
 
-**1.5B 定向验证（单 seed 42，非规模结论）**：bf16、bs2×accum8、max_len 560；发布版 0.5B adapter
-为 fp32 配方，直接对照不是同口径。hard 0.8730、hard_v2 0.8690；hard C 类召回 0.7222（26/36）。
-按匹配 bf16 配置重训后，0.5B 三个 seed 的 C 命中为 11 / 24 / 21（均值 18.67，sd 6.8），
-1.5B 单 seed 为 26/36：容量和配方都是一阶因素，方向上 1.5B 更好，但 0.5B 的 seed 方差与容量差
-同量级，不能写成稳健结论；1.5B 也因成本未做三 seed。
+**1.5B 定向验证（两 seed，非规模结论）**：bf16、bs2×accum8、max_len 560；发布版 0.5B adapter
+为 fp32 配方，直接对照不是同口径。hard_v2 仅 seed42 有历史结果（0.8690）。C 类：1.5B 两 seed 为
+26/36、17/36（acc 0.8730 / 0.8413，均值 21.5、最差 17）；0.5B 三 seed 为 11/24/21（均值 18.67，sd 6.8）。
+两个均值重叠，且 0.5B 只换精度到 fp32 的 31/36、只改批长的 29/36 都高于 1.5B 两个 seed，
+容量效应不可重复；精度与配方才是主要杠杆，容量不改变总体上限。1.5B 不扩三 seed 是成本权衡。
 该 adapter 的 `adapter_config.json` 记录了本地基座路径；外部复现时用
 `--model Qwen/Qwen2.5-1.5B-Instruct` 覆盖即可。
 
@@ -185,7 +185,7 @@ mixed 切分旧配方（lr 2e-4 / 8 轮）三 seed 为 clean 0.9074 ± 0.1432、
 [ai4science/CASE_STUDY_PART2.md](ai4science/CASE_STUDY_PART2.md) 是由合并稿派生的只读拆分版，
 内容与数字口径与合并稿一致；修改时先改合并稿再重新派生，不要单独编辑拆分版。
 数字口径以本 README、`ai4science/PROGRESS.md` 与 `ai4science/results/` 为准，冲突时以产物为准。
-v0.3.5 之后的 CASE_STUDY 文本更正（如 C 段匹配配置对照：0.5B 11/36、1.5B 26/36，净 +1.19pp）
+v0.3.5 之后的 CASE_STUDY 文本更正（如 C 段两 seed 容量对照、hard_v2 归因）
 直接提交 main，不单独发版；这些更正只动文档，模型与数据未变。
 
 ## 版本关系
