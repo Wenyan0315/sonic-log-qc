@@ -170,6 +170,11 @@ MPS kernel 仍有非确定性，只能说明这次复跑稳定，不能写成流
 该 adapter 的 `adapter_config.json` 记录了本地基座路径；外部复现时用
 `--model Qwen/Qwen2.5-1.5B-Instruct` 覆盖即可。
 
+**family hard 复核**：family hard 40 条（与 mixed hard 无文本重叠）仍是每 seed 15/23/28、
+翻转 17/40，失败去向按 seed 系统复现（seed 42 退回 G、seed 123 改判 D），说明翻转面不是
+单批样本的伪影。family clean 的 40 条三 seed 全对，但训练时已见过全部模板族，clean 与 hard
+都不是 held-out，40/40 不能作为跨族泛化证据；按 family 切分重训后的表现尚未测。
+
 **旧配方（v0.1.0，family 切分，单 seed `sonic-qc-v2b`，仅作对照）**：
 
 | 口径 | 规则树（数值基线） | LoRA 0.5B（family 切分，单 seed） |

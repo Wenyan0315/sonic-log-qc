@@ -192,6 +192,9 @@ mixed 切分下 B 召回回到 0.69–0.97。温度 1.81 在 clean test 上反�
 （acc 0.9484 / 0.7698 / 0.9008，均值 23.0、sd 9.17、最差 13）。31 只是方差上沿，
 13–31 与 1.5B 的 17–26 重叠；精度与容量的效应同量级，都被 seed 方差支配，
 不能判断容量是或不是瓶颈，也不能把精度写成主要杠杆。
+family hard 复核：family hard 40 条（与 mixed hard 无文本重叠）仍是每 seed 15/23/28、翻转 17/40，
+失败去向按 seed 系统复现；family clean 的 40 条三 seed 全对，但训练时已见过全部模板族，
+clean 与 hard 都不是 held-out，40/40 不能作为跨族泛化证据；按 family 切分重训后的表现尚未测。
 逐 seed 明细与局限见 `PROGRESS.md`「hard_v2 评测」，原始结果在 `results/`。
 
 ---
